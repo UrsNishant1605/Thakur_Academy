@@ -20,6 +20,18 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Authentication setup
+
+Copy `.env.example` to `.env` and configure `MONGODB_URI`. Set `SESSION_SECRET` to a random secret of at least 32 characters; generate one with:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Users can register with a username, email, and password. New accounts receive the `student` role by default; the schema only permits `student` and `teacher`. Passwords are stored as scrypt hashes, and sessions use HTTP-only cookies.
+
+To enable forgot-password emails, configure `RESEND_API_KEY`, a verified sender address in `MAIL_FROM`, and the site's absolute URL in `APP_URL`. Reset links expire after one hour.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

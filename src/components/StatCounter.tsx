@@ -5,7 +5,7 @@ import { motion, useInView } from 'framer-motion';
 
 interface StatCounterProps {
   label: string;
-  value: number;
+  value: number | null;
   suffix?: string;
   prefix?: string;
   icon: React.ReactNode;
@@ -28,6 +28,7 @@ export default function StatCounter({
 
   useEffect(() => {
     if (!isInView) return;
+    if (value === null) return;
 
     let startTime: number;
     let animFrame: number;
@@ -61,7 +62,7 @@ export default function StatCounter({
         {icon}
       </div>
       <div className={`text-3xl font-bold font-display ${color}`}>
-        {prefix}{count.toLocaleString()}{suffix}
+        {value === null ? '—' : `${prefix}${count.toLocaleString()}${suffix}`}
       </div>
       <div className="text-sm text-gray-400 mt-1">{label}</div>
     </motion.div>

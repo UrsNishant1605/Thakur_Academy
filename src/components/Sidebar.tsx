@@ -17,7 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   GraduationCap,
-  User,
+  LogOut,
 } from 'lucide-react';
 
 const navItems = {
@@ -47,16 +47,11 @@ const navItems = {
 
 export default function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
   const pathname = usePathname();
-  const { user, role, setRole } = useAuth();
+  const { user, role, logout } = useAuth();
 
   const items = navItems[role];
-
-  const roleColors = {
-    student: 'from-indigo-500 to-indigo-600',
-    teacher: 'from-emerald-500 to-emerald-600',
-    admin: 'from-gold-500 to-gold-600',
-  };
 
   return (
     <>
@@ -80,50 +75,6 @@ export default function Sidebar() {
               >
                 Thakur Academy
               </motion.span>
-            )}
-          </AnimatePresence>
-        </div>
-
-        {/* Role Switcher */}
-        <div className="px-3 py-3 border-b border-white/5">
-          <AnimatePresence>
-            {!collapsed ? (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="flex gap-1 bg-white/5 rounded-xl p-1"
-              >
-                {(['student', 'teacher', 'admin'] as const).map((r) => (
-                  <button
-                    key={r}
-                    onClick={() => setRole(r)}
-                    className={`flex-1 text-xs py-1.5 rounded-lg capitalize font-medium transition-all ${
-                      role === r
-                        ? `bg-gradient-to-r ${roleColors[r]} text-white shadow-lg`
-                        : 'text-gray-400 hover:text-white'
-                    }`}
-                  >
-                    {r}
-                  </button>
-                ))}
-              </motion.div>
-            ) : (
-              <motion.button
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => {
-                  const roles: ('student' | 'teacher' | 'admin')[] = ['student', 'teacher', 'admin'];
-                  const idx = roles.indexOf(role);
-                  setRole(roles[(idx + 1) % 3]);
-                }}
-                className={`w-full flex justify-center py-1.5 rounded-lg`}
-              >
-                <div className={`w-8 h-8 rounded-lg bg-gradient-to-r ${roleColors[role]} flex items-center justify-center`}>
-                  <User className="w-4 h-4 text-white" />
-                </div>
-              </motion.button>
             )}
           </AnimatePresence>
         </div>
@@ -188,6 +139,24 @@ export default function Sidebar() {
               </motion.div>
             )}
           </AnimatePresence>
+
+          <button
+            onClick={() => {
+              setLogoutError('');
+              void logout().catch((error: unknown) => {
+                console.error('Failed to sign out:', error);
+                setLogoutError('Unable to sign out. Please try again.');
+              });
+            }}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/5 transition-all"
+            aria-label="Sign out"
+          >
+            <LogOut className="w-4 h-4" />
+            {!collapsed && <span className="text-sm">Sign out</span>}
+          </button>
+          {logoutError && !collapsed && (
+            <p className="text-xs text-rose-300" role="alert">{logoutError}</p>
+          )}
 
           <button
             onClick={() => setCollapsed(!collapsed)}
