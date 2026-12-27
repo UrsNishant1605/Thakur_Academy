@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useState, ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
 
 export type UserRole = 'student' | 'teacher' | 'admin';
 
@@ -9,7 +9,6 @@ export interface User {
   name: string;
   email: string;
   role: UserRole;
-  avatar?: string;
   class?: number;
   board?: string;
   subjects?: string[];
@@ -21,67 +20,57 @@ export interface User {
 interface AuthContextType {
   user: User | null;
   role: UserRole;
-  setRole: (role: UserRole) => void;
-  login: (role: UserRole) => void;
-  logout: () => void;
+  isLoading: boolean;
+  logout: () => Promise<void>;
   isAuthenticated: boolean;
 }
-
-const mockUsers: Record<UserRole, User> = {
-  student: {
-    id: 'stu-001',
-    name: 'Aarav Sharma',
-    email: 'aarav@thakuracademy.in',
-    role: 'student',
-    class: 10,
-    board: 'CBSE',
-    subjects: ['Mathematics', 'Science', 'English', 'Social Science', 'Hindi'],
-    xp: 2450,
-    level: 12,
-    badges: ['Quick Learner', 'Math Wizard', 'Streak Master', '100 Days'],
-  },
-  teacher: {
-    id: 'tea-001',
-    name: 'Dr. Priya Mehta',
-    email: 'priya.mehta@thakuracademy.in',
-    role: 'teacher',
-    subjects: ['Mathematics', 'Physics'],
-  },
-  admin: {
-    id: 'adm-001',
-    name: 'Rajesh Kumar',
-    email: 'admin@thakuracademy.in',
-    role: 'admin',
-  },
-};
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(mockUsers.student);
-  const [role, setRoleState] = useState<UserRole>('student');
+  const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const setRole = (newRole: UserRole) => {
-    setRoleState(newRole);
-    setUser(mockUsers[newRole]);
-  };
+  useEffect(() => {
+    let active = true;
 
-  const login = (selectedRole: UserRole) => {
-    setRole(selectedRole);
-  };
+    fetch('/api/auth/session')
+      .then(async (response) => {
+        if (response.status === 401) return null;
+        if (!response.ok) throw new Error('Unable to load your account.');
+        const data = (await response.json()) as { user: User };
+        return data.user;
+      })
+      .then((sessionUser) => {
+        if (active) setUser(sessionUser);
+      })
+      .catch((error: unknown) => {
+        console.error('Failed to load the account session:', error);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
 
-  const logout = () => {
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const logout = useCallback(async () => {
+    const response = await fetch('/api/auth/logout', { method: 'POST' });
+    if (!response.ok) throw new Error('Unable to sign out.');
     setUser(null);
-    setRoleState('student');
-  };
+    window.location.assign('/');
+  }, []);
+
+  const role = user?.role ?? 'student';
 
   return (
     <AuthContext.Provider
       value={{
         user,
         role,
-        setRole,
-        login,
+        isLoading,
         logout,
         isAuthenticated: !!user,
       }}

@@ -123,6 +123,11 @@ export default function Home() {
                 <ArrowRight className="w-5 h-5" />
               </button>
             </Link>
+            <Link href="/register">
+              <button className="px-8 py-4 rounded-xl border border-white/10 text-white hover:bg-white/5 transition-all text-lg">
+                Create Account
+              </button>
+            </Link>
             <Link href="/ai-assistant">
               <button className="px-8 py-4 rounded-xl border border-white/10 text-white hover:bg-white/5 transition-all flex items-center gap-2 text-lg">
                 <Sparkles className="w-5 h-5 text-gold-400" />
