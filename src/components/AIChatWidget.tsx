@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Send, X, Minimize2, Sparkles } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { AI_SERVICE_UNAVAILABLE_MESSAGE } from '@/lib/ai-chat';
 
 interface Message {
   id: string;
@@ -58,11 +59,14 @@ export default function AIChatWidget() {
       });
 
       const data = await res.json();
+      if (!res.ok || typeof data.reply !== 'string' || !data.reply.trim()) {
+        throw new Error('AI chat request failed');
+      }
 
       const aiMsg: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: data.reply || 'Sorry, I had trouble understanding that. Could you rephrase?',
+        content: data.reply,
         timestamp: new Date(),
       };
 
@@ -73,7 +77,7 @@ export default function AIChatWidget() {
         {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: 'I\'m having trouble connecting right now. Please try again in a moment!',
+          content: AI_SERVICE_UNAVAILABLE_MESSAGE,
           timestamp: new Date(),
         },
       ]);

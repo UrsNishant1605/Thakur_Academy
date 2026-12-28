@@ -32,6 +32,8 @@ Users can register with a username, email, and password. New accounts receive th
 
 To enable forgot-password emails, configure `RESEND_API_KEY`, a verified sender address in `MAIL_FROM`, and the site's absolute URL in `APP_URL`. Reset links expire after one hour.
 
+To enable the AI tutor powered by Gemini, configure `GEMINI_API_KEY`.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

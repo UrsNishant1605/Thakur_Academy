@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import GlassCard from '@/components/GlassCard';
 import { Send, Sparkles, Book, GraduationCap, History, Lightbulb } from 'lucide-react';
+import { AI_SERVICE_UNAVAILABLE_MESSAGE } from '@/lib/ai-chat';
 
 interface Message {
   id: string;
@@ -67,10 +68,14 @@ export default function AIAssistantPage() {
       });
 
       const data = await res.json();
+      if (!res.ok || typeof data.reply !== 'string' || !data.reply.trim()) {
+        throw new Error('AI chat request failed');
+      }
+
       const aiMsg: Message = {
         id: (Date.now() + 1).toString(),
         role: 'assistant',
-        content: data.reply || 'Let me try that again...',
+        content: data.reply,
         timestamp: new Date(),
       };
       setMessages((prev) => [...prev, aiMsg]);
@@ -80,7 +85,7 @@ export default function AIAssistantPage() {
         {
           id: (Date.now() + 1).toString(),
           role: 'assistant',
-          content: 'Sorry, I encountered an error. Please try again.',
+          content: AI_SERVICE_UNAVAILABLE_MESSAGE,
           timestamp: new Date(),
         },
       ]);
