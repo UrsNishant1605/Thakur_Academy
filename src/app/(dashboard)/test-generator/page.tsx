@@ -47,6 +47,7 @@ export default function TestGeneratorPage() {
   const [paper, setPaper] = useState<TestPaper | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [showSolutions, setShowSolutions] = useState(false);
+  const [generationError, setGenerationError] = useState('');
 
   const subjects = ['Mathematics', 'Science', 'Physics', 'Chemistry', 'Biology', 'English', 'Social Science', 'Hindi'];
   const difficulties = ['Easy', 'Medium', 'Hard'];
@@ -55,6 +56,7 @@ export default function TestGeneratorPage() {
   const generateTest = async () => {
     setIsGenerating(true);
     setPaper(null);
+    setGenerationError('');
 
     try {
       const res = await fetch('/api/generate-test', {
@@ -63,11 +65,21 @@ export default function TestGeneratorPage() {
         body: JSON.stringify(config),
       });
       const data = await res.json();
-      if (data.paper) {
-        setPaper(data.paper);
+      if (!res.ok || !data.paper) {
+        throw new Error(
+          typeof data.error === 'string'
+            ? data.error
+            : 'Failed to generate test paper. Please try again.'
+        );
       }
-    } catch (err) {
-      console.error('Generation failed:', err);
+      setPaper(data.paper);
+    } catch (error) {
+      console.error('Generation failed:', error);
+      setGenerationError(
+        error instanceof Error
+          ? error.message
+          : 'Failed to generate test paper. Please try again.'
+      );
     } finally {
       setIsGenerating(false);
     }
@@ -208,6 +220,11 @@ export default function TestGeneratorPage() {
                 </>
               )}
             </button>
+            {generationError && (
+              <p role="alert" className="text-sm text-rose-400">
+                {generationError}
+              </p>
+            )}
           </div>
         </GlassCard>
 

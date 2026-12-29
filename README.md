@@ -32,7 +32,7 @@ Users can register with a username, email, and password. New accounts receive th
 
 To enable forgot-password emails, configure `RESEND_API_KEY`, a verified sender address in `MAIL_FROM`, and the site's absolute URL in `APP_URL`. Reset links expire after one hour.
 
-To enable the AI tutor powered by Gemini, configure `GEMINI_API_KEY`.
+The floating AI chat widget and test paper generator use Groq through LangChain; configure `GROQ_API_KEY`. The AI Assistant page uses Gemini through LangChain; configure `GEMINI_API_KEY`.
 
 ## Learn More
 
