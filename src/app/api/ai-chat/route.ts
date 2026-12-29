@@ -1,11 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenAI } from '@google/genai';
+import { AIMessage, HumanMessage, SystemMessage } from '@langchain/core/messages';
+import { ChatGoogleGenerativeAI } from '@langchain/google-genai';
+import { ChatGroq } from '@langchain/groq';
 import { AI_SERVICE_UNAVAILABLE_MESSAGE } from '@/lib/ai-chat';
 
 export async function POST(req: NextRequest) {
   try {
-    const { message, class: studentClass, board, subject, history } = await req.json();
-    const apiKey = process.env.GEMINI_API_KEY;
+    const {
+      message,
+      class: studentClass,
+      board,
+      subject,
+      history,
+      provider,
+    } = await req.json();
+    const selectedProvider = provider === 'gemini' ? 'gemini' : 'groq';
+    const apiKey =
+      selectedProvider === 'gemini'
+        ? process.env.GEMINI_API_KEY
+        : process.env.GROQ_API_KEY;
 
     if (!apiKey || typeof message !== 'string' || !message.trim()) {
       throw new Error('AI chat is not configured or the request is invalid');
@@ -32,24 +45,41 @@ Guidelines:
         )
       : [];
 
-    const ai = new GoogleGenAI({ apiKey });
-    const prompt = [
-      systemPrompt,
-      ...conversationHistory.map(
-        (item) => `${item.role === 'user' ? 'Student' : 'Tutor'}: ${item.content}`
+    const messages = [
+      new SystemMessage(systemPrompt),
+      ...conversationHistory.map((item) =>
+        item.role === 'user'
+          ? new HumanMessage(item.content)
+          : new AIMessage(item.content)
       ),
-      `Student: ${message}`,
-      'Tutor:',
-    ].join('\n\n');
-    const interaction = await ai.interactions.create({
-      model: 'gemini-3.5-flash-lite',
-      input: prompt,
-      store: false,
-    });
-    const reply = interaction.output_text;
+      new HumanMessage(message),
+    ];
+    const response =
+      selectedProvider === 'gemini'
+        ? await new ChatGoogleGenerativeAI({
+            apiKey,
+            model: 'gemini-4-hydrogen',
+            temperature: 0,
+            maxRetries: 2,
+          }).invoke(messages)
+        : await new ChatGroq({
+            apiKey,
+            model: 'openai/gpt-oss-120b',
+            temperature: 0,
+            maxRetries: 2,
+          }).invoke(messages);
+    const reply =
+      typeof response.content === 'string'
+        ? response.content
+        : response.content
+            .map((part) => {
+              if (typeof part === 'string') return part;
+              return 'text' in part && typeof part.text === 'string' ? part.text : '';
+            })
+            .join('');
 
     if (!reply?.trim()) {
-      throw new Error('Gemini returned an invalid response');
+      throw new Error(`${selectedProvider} returned an invalid response`);
     }
 
     return NextResponse.json({ reply });

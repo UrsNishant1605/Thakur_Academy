@@ -63,6 +63,7 @@ export default function AIAssistantPage() {
           class: user?.class || 10,
           board: user?.board || 'CBSE',
           subject: selectedSubject,
+          provider: 'gemini',
           history: messages.slice(-6).map((m) => ({ role: m.role, content: m.content })),
         }),
       });
