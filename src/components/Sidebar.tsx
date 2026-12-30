@@ -27,9 +27,13 @@ const navItems = {
     { href: '/videos', label: 'Video Library', icon: Video },
     { href: '/test-generator', label: 'Test Papers', icon: FileText },
     { href: '/games', label: 'Game Zone', icon: Gamepad2 },
+    { href: '/classes', label: 'My Classes', icon: Users },
+    { href: '/assignments', label: 'Assignments', icon: FileText },
   ],
   teacher: [
     { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { href: '/classes', label: 'My Classes', icon: Users },
+    { href: '/assignments', label: 'Assignments', icon: FileText },
     { href: '/upload', label: 'Upload Videos', icon: Upload },
     { href: '/videos', label: 'Video Library', icon: Video },
     { href: '/test-generator', label: 'Test Papers', icon: FileText },

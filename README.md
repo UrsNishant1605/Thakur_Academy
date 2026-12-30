@@ -30,9 +30,11 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 Users can register with a username, email, and password. New accounts receive the `student` role by default; the schema only permits `student` and `teacher`. Passwords are stored as scrypt hashes, and sessions use HTTP-only cookies.
 
+New registrations are students. An administrator grants teacher access by changing the account’s `role` to `teacher` directly in MongoDB. Teachers can then create classes, share join codes, generate AI quiz assignments for review, and publish them to enrolled students.
+
 To enable forgot-password emails, configure `RESEND_API_KEY`, a verified sender address in `MAIL_FROM`, and the site's absolute URL in `APP_URL`. Reset links expire after one hour.
 
-The floating AI chat widget and test paper generator use Groq through LangChain; configure `GROQ_API_KEY`. The AI Assistant page uses Gemini through LangChain; configure `GEMINI_API_KEY`.
+The floating AI chat widget and test paper generator use Groq through LangChain; configure `GROQ_API_KEY`. The AI Assistant page uses Gemini through LangChain; configure `GEMINI_API_KEY`. Quiz Blitz generates original questions with DeepSeek through LangChain OpenRouter; configure `OPENROUTER_API_KEY`. The model defaults to `deepseek/deepseek-chat` and can be changed with `OPENROUTER_MODEL`. Completed Quiz Blitz rounds award persistent XP based on the server-calculated score; the all-time leaderboard and player stats are derived from the XP award ledger.
 
 ## Learn More
 

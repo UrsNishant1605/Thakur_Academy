@@ -22,6 +22,7 @@ interface AuthContextType {
   role: UserRole;
   isLoading: boolean;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<User | null>;
   isAuthenticated: boolean;
 }
 
@@ -31,30 +32,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  const refreshUser = useCallback(async () => {
+    const response = await fetch('/api/auth/session');
+    if (response.status === 401) {
+      setUser(null);
+      return null;
+    }
+    if (!response.ok) throw new Error('Unable to load your account.');
+    const data = (await response.json()) as { user: User };
+    setUser(data.user);
+    return data.user;
+  }, []);
+
   useEffect(() => {
     let active = true;
 
-    fetch('/api/auth/session')
-      .then(async (response) => {
-        if (response.status === 401) return null;
-        if (!response.ok) throw new Error('Unable to load your account.');
-        const data = (await response.json()) as { user: User };
-        return data.user;
-      })
-      .then((sessionUser) => {
-        if (active) setUser(sessionUser);
+    refreshUser()
+      .then(() => {
+        if (active) setIsLoading(false);
       })
       .catch((error: unknown) => {
         console.error('Failed to load the account session:', error);
-      })
-      .finally(() => {
         if (active) setIsLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshUser]);
 
   const logout = useCallback(async () => {
     const response = await fetch('/api/auth/logout', { method: 'POST' });
@@ -72,6 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         role,
         isLoading,
         logout,
+        refreshUser,
         isAuthenticated: !!user,
       }}
     >

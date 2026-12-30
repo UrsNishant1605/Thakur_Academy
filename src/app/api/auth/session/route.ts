@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { SESSION_COOKIE_NAME, verifySessionToken } from '@/lib/auth/session';
 import { connectToDatabase } from '@/lib/mongodb';
+import GameXpAward from '@/models/GameXpAward';
 import User from '@/models/User';
 
 export async function GET(request: NextRequest) {
@@ -20,12 +21,17 @@ export async function GET(request: NextRequest) {
     await connectToDatabase();
     const user = await User.findById(userId).lean();
     if (!user) return NextResponse.json({ error: 'Account was not found.' }, { status: 401 });
+    const [xpSummary] = await GameXpAward.aggregate<{ totalXp: number }>([
+      { $match: { userId: user._id } },
+      { $group: { _id: null, totalXp: { $sum: '$xp' } } },
+    ]);
     return NextResponse.json({
       user: {
         id: user._id.toString(),
         name: user.username,
         email: user.email,
         role: user.role,
+        xp: xpSummary?.totalXp ?? 0,
       },
     });
   } catch (error: unknown) {

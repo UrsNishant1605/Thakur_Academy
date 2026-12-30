@@ -1,5 +1,7 @@
 'use client';
 
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import GlassCard from '@/components/GlassCard';
@@ -19,7 +21,6 @@ import {
   Zap,
   Users,
   DollarSign,
-  Eye,
 } from 'lucide-react';
 
 // Student Dashboard Components
@@ -123,40 +124,123 @@ function StudentDashboard() {
 // Teacher Dashboard
 function TeacherDashboard() {
   const { user } = useAuth();
+  const [overview, setOverview] = useState<{
+    classes: { id: string; name: string; grade: number; studentCount: number; assignmentCount: number }[];
+    totalStudents: number;
+    assignments: { id: string; title: string; className: string; status: string; completions: number }[];
+  } | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([fetch('/api/classes'), fetch('/api/teacher/assignments')])
+      .then(async ([classResponse, assignmentResponse]) => {
+        const [classData, assignmentData] = await Promise.all([
+          classResponse.json(),
+          assignmentResponse.json(),
+        ]) as [
+          { error?: string; classes?: { id: string; name: string; grade: number; studentCount?: number; assignmentCount?: number }[]; totalStudents?: number },
+          { error?: string; assignments?: { id: string; title: string; className: string; status: string; completions?: number }[] },
+        ];
+        if (!classResponse.ok || !assignmentResponse.ok || !classData.classes || !assignmentData.assignments) {
+          throw new Error(classData.error || assignmentData.error || 'Unable to load teacher overview.');
+        }
+        return {
+          classes: classData.classes.map((classroom) => ({
+            ...classroom,
+            studentCount: classroom.studentCount ?? 0,
+            assignmentCount: classroom.assignmentCount ?? 0,
+          })),
+          totalStudents: classData.totalStudents ?? 0,
+          assignments: assignmentData.assignments.map((assignment) => ({
+            ...assignment,
+            completions: assignment.completions ?? 0,
+          })),
+        };
+      })
+      .then((data) => {
+        if (active) setOverview(data);
+      })
+      .catch((loadError: unknown) => {
+        if (active) setError(loadError instanceof Error ? loadError.message : 'Unable to load teacher overview.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <>
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-8">
         <h1 className="text-3xl font-display font-bold text-white mb-2">Welcome, {user?.name} 📚</h1>
-        <p className="text-gray-400">Teacher Dashboard • {user?.subjects?.join(', ')}</p>
+        <p className="text-gray-400">Your classes, assignments, and student progress at a glance.</p>
       </motion.div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <StatCounter icon={<Users className="w-6 h-6" />} label="Total Students" value={null} color="text-indigo-400" />
-        <StatCounter icon={<Video className="w-6 h-6" />} label="Videos Uploaded" value={null} color="text-cyan-400" />
-        <StatCounter icon={<FileText className="w-6 h-6" />} label="Tests Created" value={null} color="text-gold-400" />
-        <StatCounter icon={<Eye className="w-6 h-6" />} label="Total Views" value={null} color="text-emerald-400" />
+        <StatCounter icon={<Users className="w-6 h-6" />} label="Students" value={overview?.totalStudents ?? null} color="text-indigo-400" />
+        <StatCounter icon={<BookOpen className="w-6 h-6" />} label="Classes" value={overview?.classes.length ?? null} color="text-cyan-400" />
+        <StatCounter icon={<FileText className="w-6 h-6" />} label="Published Assignments" value={overview?.assignments.filter((item) => item.status === 'published').length ?? null} color="text-gold-400" />
+        <StatCounter icon={<TrendingUp className="w-6 h-6" />} label="Completions" value={overview?.assignments.reduce((total, item) => total + item.completions, 0) ?? null} color="text-emerald-400" />
       </div>
 
+      {error && <p role="alert" className="mb-5 rounded-xl bg-rose-500/10 p-4 text-sm text-rose-300">{error}</p>}
       <div className="grid lg:grid-cols-2 gap-6">
         <GlassCard hover={false}>
-          <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-indigo-400" />
-            Student Engagement This Week
-          </h3>
-          <div className="rounded-xl border border-white/5 bg-white/[0.02] p-6 text-center text-sm text-gray-400">
-            Engagement data will appear here when students use your content.
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+              <BookOpen className="w-5 h-5 text-indigo-400" /> Your Classes
+            </h3>
+            <Link href="/classes" className="text-sm text-indigo-300 hover:text-indigo-200">Manage classes</Link>
           </div>
+          {!overview ? (
+            <p className="text-sm text-gray-400">Loading class data…</p>
+          ) : overview.classes.length === 0 ? (
+            <div className="rounded-xl border border-white/5 bg-white/[0.02] p-6 text-center text-sm text-gray-400">
+              Create a class to invite students and track their progress.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {overview.classes.slice(0, 5).map((classroom) => (
+                <Link key={classroom.id} href="/classes" className="flex items-center justify-between rounded-xl border border-white/5 p-3 hover:bg-white/[0.03]">
+                  <div>
+                    <div className="text-sm font-medium text-white">{classroom.name}</div>
+                    <div className="text-xs text-gray-500">Class {classroom.grade}</div>
+                  </div>
+                  <div className="text-right text-xs text-gray-400">
+                    {classroom.studentCount} students · {classroom.assignmentCount} assignments
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
         </GlassCard>
 
         <GlassCard hover={false} accentColor="gold">
-          <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-gold-400" />
-            Top Student Doubts (AI)
-          </h3>
-          <div className="rounded-xl border border-white/5 bg-white/[0.02] p-6 text-center text-sm text-gray-400">
-            Student questions will appear here when available.
+          <div className="mb-4 flex items-center justify-between">
+            <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+              <FileText className="w-5 h-5 text-gold-400" /> Assignments
+            </h3>
+            <Link href="/assignments" className="text-sm text-indigo-300 hover:text-indigo-200">Manage assignments</Link>
           </div>
+          {!overview ? (
+            <p className="text-sm text-gray-400">Loading assignment data…</p>
+          ) : overview.assignments.length === 0 ? (
+            <div className="rounded-xl border border-white/5 bg-white/[0.02] p-6 text-center text-sm text-gray-400">
+              Generate a quiz draft and publish it to one of your classes.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {overview.assignments.slice(0, 5).map((assignment) => (
+                <Link key={assignment.id} href="/assignments" className="flex items-center justify-between rounded-xl border border-white/5 p-3 hover:bg-white/[0.03]">
+                  <div>
+                    <div className="text-sm font-medium text-white">{assignment.title}</div>
+                    <div className="text-xs text-gray-500">{assignment.className} · {assignment.status}</div>
+                  </div>
+                  <div className="text-xs text-gray-400">{assignment.completions} completed</div>
+                </Link>
+              ))}
+            </div>
+          )}
         </GlassCard>
       </div>
     </>
