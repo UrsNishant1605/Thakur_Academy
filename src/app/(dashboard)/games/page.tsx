@@ -1,14 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import GlassCard from '@/components/GlassCard';
+import { useAuth } from '@/context/AuthContext';
 import {
   Gamepad2,
   Trophy,
   Zap,
   Star,
-  Users,
   ArrowRight,
   Medal,
   Flame,
@@ -27,9 +27,6 @@ interface Game {
   description: string;
   icon: React.ReactNode;
   color: string;
-  xpReward: number;
-  players: number;
-  bestScore: number;
   category: string;
 }
 
@@ -40,9 +37,6 @@ const games: Game[] = [
     description: 'Timed MCQ challenge with streak bonuses. Answer fast, score high!',
     icon: <Zap className="w-7 h-7" />,
     color: 'from-indigo-500 to-purple-600',
-    xpReward: 50,
-    players: 1243,
-    bestScore: 9800,
     category: 'General',
   },
   {
@@ -51,9 +45,6 @@ const games: Game[] = [
     description: 'Solve equations to navigate through an ever-changing maze.',
     icon: <Target className="w-7 h-7" />,
     color: 'from-cyan-500 to-blue-600',
-    xpReward: 75,
-    players: 892,
-    bestScore: 12500,
     category: 'Mathematics',
   },
   {
@@ -62,9 +53,6 @@ const games: Game[] = [
     description: 'Vocabulary challenges — spell words correctly under time pressure.',
     icon: <Brain className="w-7 h-7" />,
     color: 'from-emerald-500 to-green-600',
-    xpReward: 40,
-    players: 756,
-    bestScore: 7200,
     category: 'English',
   },
   {
@@ -73,9 +61,6 @@ const games: Game[] = [
     description: 'Interactive physics & chemistry simulations. Mix, measure, observe!',
     icon: <Beaker className="w-7 h-7" />,
     color: 'from-gold-500 to-amber-600',
-    xpReward: 60,
-    players: 1102,
-    bestScore: 8900,
     category: 'Science',
   },
   {
@@ -84,9 +69,6 @@ const games: Game[] = [
     description: 'Drag and drop historical events into the correct chronological order.',
     icon: <History className="w-7 h-7" />,
     color: 'from-rose-500 to-pink-600',
-    xpReward: 45,
-    players: 634,
-    bestScore: 6500,
     category: 'Social Science',
   },
   {
@@ -95,9 +77,6 @@ const games: Game[] = [
     description: 'Flashcard battle — recall formulas faster than the clock!',
     icon: <Swords className="w-7 h-7" />,
     color: 'from-violet-500 to-indigo-600',
-    xpReward: 55,
-    players: 987,
-    bestScore: 11000,
     category: 'Mathematics',
   },
   {
@@ -106,92 +85,302 @@ const games: Game[] = [
     description: 'AI-generated subject crosswords. Test your knowledge creatively!',
     icon: <Grid3X3 className="w-7 h-7" />,
     color: 'from-teal-500 to-cyan-600',
-    xpReward: 35,
-    players: 543,
-    bestScore: 5400,
     category: 'General',
   },
 ];
 
-const leaderboard = [
-  { rank: 1, name: 'Ananya K.', xp: 15200, avatar: '👸', streak: 21 },
-  { rank: 2, name: 'Rohan S.', xp: 14800, avatar: '🧑‍💻', streak: 18 },
-  { rank: 3, name: 'Priya M.', xp: 13900, avatar: '👩‍🔬', streak: 15 },
-  { rank: 4, name: 'Arjun P.', xp: 12500, avatar: '🏏', streak: 12 },
-  { rank: 5, name: 'Aarav S.', xp: 11200, avatar: '🎯', streak: 14 },
-  { rank: 6, name: 'Diya R.', xp: 10800, avatar: '🌟', streak: 10 },
-  { rank: 7, name: 'Karan V.', xp: 9500, avatar: '🎮', streak: 8 },
-  { rank: 8, name: 'Meera J.', xp: 8900, avatar: '📚', streak: 7 },
-];
+interface LeaderboardPlayer {
+  rank: number;
+  name: string;
+  xp: number;
+  gamesPlayed: number;
+  bestStreak: number;
+}
 
-const badges = [
-  { name: 'First Win', icon: '🏆', description: 'Win your first game', earned: true },
-  { name: 'Speed Demon', icon: '⚡', description: 'Complete 10 quizzes under 30s each', earned: true },
-  { name: 'Streak Master', icon: '🔥', description: 'Maintain a 7-day streak', earned: true },
-  { name: 'Math Genius', icon: '🧮', description: 'Score 100% in Math Maze', earned: false },
-  { name: 'Science Pro', icon: '🔬', description: 'Complete all Science Lab sims', earned: false },
-  { name: 'Word Wizard', icon: '📖', description: 'Spell 500 words correctly', earned: true },
-  { name: 'History Buff', icon: '🏛️', description: 'Perfect score on Timeline', earned: false },
-  { name: 'Grand Master', icon: '👑', description: 'Reach #1 on leaderboard', earned: false },
-];
+interface PlayerStats {
+  xp: number;
+  rank: number | null;
+  gamesPlayed: number;
+  accuracy: number;
+  bestStreak: number;
+}
 
-// Quiz Blitz Mini-Game
-function QuizBlitzGame({ onBack }: { onBack: () => void }) {
-  const [currentQ, setCurrentQ] = useState(0);
+interface QuizQuestion {
+  number: number;
+  text: string;
+  options: string[];
+}
+
+interface QuizAnswerResult {
+  correct: boolean;
+  correctAnswerIndex: number;
+  explanation: string;
+  score: number;
+  streak: number;
+  answeredCount: number;
+  completed: boolean;
+  xpEarned: number;
+  nextQuestion: QuizQuestion | null;
+}
+
+function QuizBlitzGame({
+  onBack,
+  assignmentId,
+}: {
+  onBack: () => void;
+  assignmentId?: string;
+}) {
+  const { refreshUser } = useAuth();
+  const [studentClass, setStudentClass] = useState(8);
+  const [subject, setSubject] = useState('Mathematics');
+  const [topic, setTopic] = useState('');
+  const [difficulty, setDifficulty] = useState<'Easy' | 'Medium' | 'Hard'>('Medium');
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [question, setQuestion] = useState<QuizQuestion | null>(null);
+  const [questionNumber, setQuestionNumber] = useState(1);
+  const [totalQuestions, setTotalQuestions] = useState(8);
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
   const [timeLeft, setTimeLeft] = useState(15);
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
+  const [answerFeedback, setAnswerFeedback] = useState<QuizAnswerResult | null>(null);
+  const [isStarting, setIsStarting] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [gameOver, setGameOver] = useState(false);
+  const [error, setError] = useState('');
 
-  const questions = [
-    { q: 'What is the value of π (pi) approximately?', options: ['3.14', '2.72', '1.62', '3.33'], answer: 0 },
-    { q: 'Which planet is known as the Red Planet?', options: ['Venus', 'Mars', 'Jupiter', 'Saturn'], answer: 1 },
-    { q: 'What is the chemical formula for water?', options: ['CO₂', 'NaCl', 'H₂O', 'O₂'], answer: 2 },
-    { q: 'Who wrote "Romeo and Juliet"?', options: ['Charles Dickens', 'William Shakespeare', 'Jane Austen', 'Mark Twain'], answer: 1 },
-    { q: 'What is 15 × 17?', options: ['255', '245', '235', '265'], answer: 0 },
-    { q: 'The mitochondria is the _____ of the cell.', options: ['Brain', 'Powerhouse', 'Shield', 'Foundation'], answer: 1 },
-    { q: 'Which gas do plants absorb?', options: ['Oxygen', 'Nitrogen', 'Carbon Dioxide', 'Hydrogen'], answer: 2 },
-    { q: 'What is the square root of 144?', options: ['10', '11', '12', '13'], answer: 2 },
-  ];
+  const startRound = useCallback(async () => {
+    setIsStarting(true);
+    setError('');
 
-  useState(() => {
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          setGameOver(true);
-          clearInterval(timer);
-          return 0;
-        }
-        return prev - 1;
+    try {
+      const response = await fetch('/api/games/quiz-blitz', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          assignmentId
+            ? { action: 'start', assignmentId }
+            : { action: 'start', class: studentClass, subject, topic, difficulty },
+        ),
       });
-    }, 1000);
-    return () => clearInterval(timer);
-  });
+      const data = (await response.json()) as {
+        error?: string;
+        sessionId?: string;
+        question?: QuizQuestion;
+        questionNumber?: number;
+        totalQuestions?: number;
+      };
+      if (!response.ok || !data.sessionId || !data.question) {
+        throw new Error(data.error || 'Could not start the quiz.');
+      }
 
-  const handleAnswer = (idx: number) => {
-    if (selectedAnswer !== null || gameOver) return;
-    setSelectedAnswer(idx);
-
-    const correct = idx === questions[currentQ].answer;
-    if (correct) {
-      const bonus = streak >= 3 ? 2 : 1;
-      setScore((s) => s + 100 * bonus);
-      setStreak((s) => s + 1);
-    } else {
+      setSessionId(data.sessionId);
+      setQuestion(data.question);
+      setQuestionNumber(data.questionNumber || 1);
+      setTotalQuestions(data.totalQuestions || 8);
+      setScore(0);
       setStreak(0);
+      setTimeLeft(15);
+      setSelectedAnswer(null);
+      setAnswerFeedback(null);
+      setGameOver(false);
+    } catch (startError: unknown) {
+      setError(startError instanceof Error ? startError.message : 'Could not start the quiz.');
+    } finally {
+      setIsStarting(false);
+    }
+  }, [assignmentId, difficulty, studentClass, subject, topic]);
+
+  const startGame = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void startRound();
+  };
+
+  useEffect(() => {
+    if (assignmentId && !sessionId) void startRound();
+  }, [assignmentId, sessionId, startRound]);
+
+  const submitAnswer = useCallback(
+    async (answerIndex: number | null) => {
+      if (!sessionId || isSubmitting) return;
+      setIsSubmitting(true);
+      setError('');
+
+      try {
+        const response = await fetch('/api/games/quiz-blitz', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'answer',
+            sessionId,
+            questionIndex: questionNumber - 1,
+            answerIndex,
+          }),
+        });
+        const data = (await response.json()) as QuizAnswerResult & { error?: string };
+        if (!response.ok) throw new Error(data.error || 'Could not record your answer.');
+
+        setAnswerFeedback(data);
+        setSelectedAnswer(answerIndex);
+        setScore(data.score);
+        setStreak(data.streak);
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 1100));
+
+        if (data.completed) {
+          void refreshUser().catch((refreshError: unknown) => {
+            console.error('Failed to refresh XP after Quiz Blitz:', refreshError);
+          });
+          setGameOver(true);
+        } else if (data.nextQuestion) {
+          setQuestion(data.nextQuestion);
+          setQuestionNumber(data.answeredCount + 1);
+          setTimeLeft(15);
+          setSelectedAnswer(null);
+          setAnswerFeedback(null);
+        }
+      } catch (answerError: unknown) {
+        setError(answerError instanceof Error ? answerError.message : 'Could not record your answer.');
+      } finally {
+        setIsSubmitting(false);
+      }
+    },
+    [isSubmitting, questionNumber, refreshUser, sessionId],
+  );
+
+  useEffect(() => {
+    if (
+      !sessionId ||
+      gameOver ||
+      isStarting ||
+      isSubmitting ||
+      selectedAnswer !== null ||
+      answerFeedback
+    ) {
+      return;
     }
 
-    setTimeout(() => {
-      if (currentQ + 1 >= questions.length) {
-        setGameOver(true);
+    const timer = window.setTimeout(() => {
+      if (timeLeft <= 1) {
+        setTimeLeft(0);
+        void submitAnswer(null);
       } else {
-        setCurrentQ((c) => c + 1);
-        setSelectedAnswer(null);
-        setTimeLeft(15);
+        setTimeLeft((remaining) => remaining - 1);
       }
-    }, 800);
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    answerFeedback,
+    gameOver,
+    isStarting,
+    isSubmitting,
+    selectedAnswer,
+    sessionId,
+    submitAnswer,
+    timeLeft,
+  ]);
+
+  const resetGame = () => {
+    setSessionId(null);
+    setQuestion(null);
+    setQuestionNumber(1);
+    setScore(0);
+    setStreak(0);
+    setTimeLeft(15);
+    setSelectedAnswer(null);
+    setAnswerFeedback(null);
+    setGameOver(false);
+    setError('');
   };
+
+  if (!sessionId) {
+    if (assignmentId) {
+      return (
+        <div className="p-6 lg:p-8 max-w-3xl mx-auto">
+          <GlassCard hover={false} className="text-center py-12">
+            <div className="text-5xl mb-4">📝</div>
+            <h2 className="text-2xl font-display font-bold text-white mb-2">Assigned Quiz Blitz</h2>
+            <p className="text-sm text-gray-400">
+              {isStarting ? 'Loading your assignment…' : error || 'Preparing your quiz…'}
+            </p>
+            {error && (
+              <button onClick={onBack} className="btn-primary mt-6">Back to games</button>
+            )}
+          </GlassCard>
+        </div>
+      );
+    }
+
+    return (
+      <div className="p-6 lg:p-8 max-w-3xl mx-auto">
+        <button onClick={onBack} className="flex items-center gap-2 text-sm text-gray-400 hover:text-white mb-6 transition-colors">
+          ← Back to Games
+        </button>
+        <GlassCard hover={false}>
+          <div className="mb-6 text-center">
+            <div className="text-5xl mb-3">⚡</div>
+            <h2 className="text-2xl font-display font-bold text-white mb-2">Create your Quiz Blitz</h2>
+            <p className="text-sm text-gray-400">AI will create a fresh, eight-question round. No study material upload needed.</p>
+          </div>
+          <form onSubmit={startGame} className="space-y-4">
+            <div className="grid sm:grid-cols-2 gap-4">
+              <label className="text-sm text-gray-300">
+                Class
+                <select
+                  value={studentClass}
+                  onChange={(event) => setStudentClass(Number(event.target.value))}
+                  className="mt-2 w-full rounded-xl border border-white/10 bg-slate-900 px-3 py-3 text-white"
+                >
+                  {Array.from({ length: 7 }, (_, index) => index + 6).map((grade) => (
+                    <option key={grade} value={grade}>Class {grade}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-sm text-gray-300">
+                Subject
+                <input
+                  value={subject}
+                  onChange={(event) => setSubject(event.target.value)}
+                  maxLength={80}
+                  required
+                  className="mt-2 w-full rounded-xl border border-white/10 bg-slate-900 px-3 py-3 text-white"
+                  placeholder="e.g. Mathematics"
+                />
+              </label>
+            </div>
+            <label className="block text-sm text-gray-300">
+              Topic
+              <input
+                value={topic}
+                onChange={(event) => setTopic(event.target.value)}
+                minLength={2}
+                maxLength={120}
+                required
+                className="mt-2 w-full rounded-xl border border-white/10 bg-slate-900 px-3 py-3 text-white"
+                placeholder="e.g. Linear equations"
+              />
+            </label>
+            <label className="block text-sm text-gray-300">
+              Difficulty
+              <select
+                value={difficulty}
+                onChange={(event) => setDifficulty(event.target.value as typeof difficulty)}
+                className="mt-2 w-full rounded-xl border border-white/10 bg-slate-900 px-3 py-3 text-white"
+              >
+                <option>Easy</option>
+                <option>Medium</option>
+                <option>Hard</option>
+              </select>
+            </label>
+            {error && <p role="alert" className="text-sm text-rose-400">{error}</p>}
+            <button type="submit" disabled={isStarting} className="btn-primary w-full disabled:opacity-60">
+              {isStarting ? 'Creating your AI quiz…' : 'Generate Quiz & Play'}
+            </button>
+          </form>
+        </GlassCard>
+      </div>
+    );
+  }
 
   if (gameOver) {
     return (
@@ -200,12 +389,10 @@ function QuizBlitzGame({ onBack }: { onBack: () => void }) {
           <div className="text-6xl mb-4">🎉</div>
           <h2 className="text-3xl font-display font-bold text-white mb-2">Game Over!</h2>
           <p className="text-5xl font-display font-bold text-gold-400 mb-4">{score.toLocaleString()} pts</p>
-          <p className="text-gray-400 mb-2">You answered {currentQ + (selectedAnswer !== null ? 1 : 0)} / {questions.length} questions</p>
-          <p className="text-sm text-indigo-400 mb-6">+{Math.floor(score / 20)} XP earned!</p>
+          <p className="text-gray-400 mb-2">You completed {totalQuestions} questions</p>
+          <p className="text-sm text-indigo-400 mb-6">+{Math.floor(score / 20)} XP for this round</p>
           <div className="flex justify-center gap-3">
-            <button onClick={() => { setCurrentQ(0); setScore(0); setStreak(0); setTimeLeft(15); setSelectedAnswer(null); setGameOver(false); }} className="btn-primary">
-              Play Again
-            </button>
+            <button onClick={resetGame} className="btn-primary">Play Again</button>
             <button onClick={onBack} className="px-6 py-3 rounded-xl border border-white/10 text-white hover:bg-white/5 transition-all">
               Back to Games
             </button>
@@ -215,13 +402,13 @@ function QuizBlitzGame({ onBack }: { onBack: () => void }) {
     );
   }
 
+  if (!question) return null;
+
   return (
     <div className="p-6 lg:p-8 max-w-3xl mx-auto">
       <button onClick={onBack} className="flex items-center gap-2 text-sm text-gray-400 hover:text-white mb-6 transition-colors">
         ← Back to Games
       </button>
-
-      {/* Game HUD */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-4">
           <div className="px-4 py-2 rounded-xl bg-indigo-500/20 border border-indigo-500/30">
@@ -242,41 +429,65 @@ function QuizBlitzGame({ onBack }: { onBack: () => void }) {
         </div>
       </div>
 
-      {/* Progress */}
       <div className="h-1.5 bg-white/5 rounded-full mb-6 overflow-hidden">
         <motion.div
-          animate={{ width: `${((currentQ + 1) / questions.length) * 100}%` }}
+          animate={{ width: `${(questionNumber / totalQuestions) * 100}%` }}
           className="h-full bg-gradient-to-r from-indigo-500 to-gold-500 rounded-full"
         />
       </div>
 
-      {/* Question */}
       <GlassCard hover={false}>
-        <div className="text-xs text-gray-500 mb-2">Question {currentQ + 1} of {questions.length}</div>
-        <h2 className="text-xl font-semibold text-white mb-6">{questions[currentQ].q}</h2>
+        <div className="text-xs text-gray-500 mb-2">Question {questionNumber} of {totalQuestions}</div>
+        <h2 className="text-xl font-semibold text-white mb-6">{question.text}</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {questions[currentQ].options.map((opt, idx) => {
+          {question.options.map((option, index) => {
             let style = 'border-white/10 text-gray-300 hover:border-indigo-500/30 hover:bg-white/5';
-            if (selectedAnswer !== null) {
-              if (idx === questions[currentQ].answer) {
-                style = 'border-emerald-500/50 bg-emerald-500/10 text-emerald-400';
-              } else if (idx === selectedAnswer && idx !== questions[currentQ].answer) {
-                style = 'border-rose-500/50 bg-rose-500/10 text-rose-400';
-              }
+            if (answerFeedback && index === answerFeedback.correctAnswerIndex) {
+              style = 'border-emerald-500/50 bg-emerald-500/10 text-emerald-400';
+            } else if (answerFeedback && index === selectedAnswer && !answerFeedback.correct) {
+              style = 'border-rose-500/50 bg-rose-500/10 text-rose-400';
+            } else if (index === selectedAnswer) {
+              style = 'border-indigo-500/50 bg-indigo-500/10 text-indigo-300';
             }
+
             return (
               <motion.button
-                key={idx}
-                whileHover={selectedAnswer === null ? { scale: 1.02 } : undefined}
-                whileTap={selectedAnswer === null ? { scale: 0.98 } : undefined}
-                onClick={() => handleAnswer(idx)}
-                className={`p-4 rounded-xl border text-left text-sm font-medium transition-all ${style}`}
+                key={`${question.number}-${index}`}
+                whileHover={selectedAnswer === null && !isSubmitting ? { scale: 1.02 } : undefined}
+                whileTap={selectedAnswer === null && !isSubmitting ? { scale: 0.98 } : undefined}
+                onClick={() => {
+                  if (selectedAnswer === null && !isSubmitting) {
+                    setSelectedAnswer(index);
+                    void submitAnswer(index);
+                  }
+                }}
+                disabled={selectedAnswer !== null || isSubmitting}
+                className={`p-4 rounded-xl border text-left text-sm font-medium transition-all disabled:cursor-default ${style}`}
               >
-                {opt}
+                {option}
               </motion.button>
             );
           })}
         </div>
+        {answerFeedback && (
+          <div className={`mt-4 rounded-xl p-4 text-sm ${
+            answerFeedback.correct ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-200'
+          }`}>
+            <p className="font-semibold mb-1">
+              {selectedAnswer === null ? 'Time is up.' : answerFeedback.correct ? 'Correct!' : 'Not quite.'}
+            </p>
+            <p>{answerFeedback.explanation}</p>
+          </div>
+        )}
+        {error && (
+          <div role="alert" className="mt-4 flex items-center justify-between gap-4 rounded-xl bg-rose-500/10 p-4 text-sm text-rose-300">
+            <span>{error}</span>
+            <button onClick={onBack} className="shrink-0 underline">Exit game</button>
+          </div>
+        )}
+        {isSubmitting && !answerFeedback && (
+          <p className="mt-4 text-center text-xs text-gray-400">Checking answer…</p>
+        )}
         {streak >= 3 && selectedAnswer === null && (
           <div className="mt-4 text-center text-xs text-gold-400 flex items-center justify-center gap-1">
             <Flame className="w-3.5 h-3.5" /> 2x Streak Bonus Active!
@@ -289,10 +500,80 @@ function QuizBlitzGame({ onBack }: { onBack: () => void }) {
 
 export default function GamesPage() {
   const [activeGame, setActiveGame] = useState<string | null>(null);
+  const [assignmentId, setAssignmentId] = useState<string>();
   const [activeTab, setActiveTab] = useState<'games' | 'leaderboard' | 'badges'>('games');
+  const [leaderboard, setLeaderboard] = useState<LeaderboardPlayer[]>([]);
+  const [playerStats, setPlayerStats] = useState<PlayerStats>({
+    xp: 0,
+    rank: null,
+    gamesPlayed: 0,
+    accuracy: 0,
+    bestStreak: 0,
+  });
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [leaderboardError, setLeaderboardError] = useState('');
+
+  useEffect(() => {
+    const requestedAssignmentId = new URLSearchParams(window.location.search).get('assignmentId');
+    if (requestedAssignmentId) {
+      setAssignmentId(requestedAssignmentId);
+      setActiveGame('quiz-blitz');
+    }
+  }, []);
+
+  const leaveGame = () => {
+    setActiveGame(null);
+    if (assignmentId) {
+      setAssignmentId(undefined);
+      window.history.replaceState(null, '', '/games');
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab !== 'leaderboard') return;
+    let cancelled = false;
+    setLeaderboardLoading(true);
+    setLeaderboardError('');
+
+    fetch('/api/games/leaderboard')
+      .then(async (response) => {
+        const data = (await response.json()) as {
+          error?: string;
+          leaderboard?: LeaderboardPlayer[];
+          stats?: PlayerStats;
+        };
+        if (!response.ok || !data.leaderboard || !data.stats) {
+          throw new Error(data.error || 'Unable to load the XP leaderboard.');
+        }
+        return data;
+      })
+      .then((data) => {
+        if (cancelled) return;
+        setLeaderboard(data.leaderboard || []);
+        setPlayerStats(data.stats as PlayerStats);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setLeaderboardError(error instanceof Error ? error.message : 'Unable to load the XP leaderboard.');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLeaderboardLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab]);
 
   if (activeGame === 'quiz-blitz') {
-    return <QuizBlitzGame onBack={() => setActiveGame(null)} />;
+    return (
+      <QuizBlitzGame
+        key={assignmentId || 'solo'}
+        assignmentId={assignmentId}
+        onBack={leaveGame}
+      />
+    );
   }
 
   if (activeGame) {
@@ -367,12 +648,10 @@ export default function GamesPage() {
               </div>
               <h3 className="text-base font-semibold text-white mb-1">{game.name}</h3>
               <p className="text-xs text-gray-400 mb-3 leading-relaxed">{game.description}</p>
-              <div className="flex items-center justify-between text-xs text-gray-500">
+              <div className="text-xs text-gray-500">
                 <span className="flex items-center gap-1">
-                  <Star className="w-3 h-3 text-gold-400" /> +{game.xpReward} XP
-                </span>
-                <span className="flex items-center gap-1">
-                  <Users className="w-3 h-3" /> {game.players.toLocaleString()}
+                  <Star className="w-3 h-3 text-gold-400" />
+                  {game.id === 'quiz-blitz' ? 'Earn XP based on your score' : 'Coming soon'}
                 </span>
               </div>
               <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between">
@@ -393,10 +672,19 @@ export default function GamesPage() {
             <GlassCard hover={false}>
               <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
                 <Trophy className="w-5 h-5 text-gold-400" />
-                Weekly Leaderboard
+                All-time XP Leaderboard
               </h3>
-              <div className="space-y-2">
-                {leaderboard.map((player, i) => (
+              <p className="text-xs text-gray-500 mb-4">Ranked by XP from completed Quiz Blitz rounds.</p>
+              {leaderboardLoading && <p className="py-8 text-center text-sm text-gray-400">Loading leaderboard…</p>}
+              {leaderboardError && <p role="alert" className="py-4 text-sm text-rose-400">{leaderboardError}</p>}
+              {!leaderboardLoading && !leaderboardError && leaderboard.length === 0 && (
+                <p className="py-8 text-center text-sm text-gray-400">
+                  No scores yet. Complete a Quiz Blitz round to appear on the leaderboard.
+                </p>
+              )}
+              {!leaderboardLoading && !leaderboardError && leaderboard.length > 0 && (
+                <div className="space-y-2">
+                  {leaderboard.map((player, i) => (
                   <motion.div
                     key={player.rank}
                     initial={{ opacity: 0, x: -20 }}
@@ -416,21 +704,20 @@ export default function GamesPage() {
                         player.rank === 1 ? <Crown className="w-4 h-4" /> : `#${player.rank}`
                       ) : `#${player.rank}`}
                     </div>
-                    <span className="text-lg">{player.avatar}</span>
                     <div className="flex-1">
                       <div className="text-sm font-medium text-white">{player.name}</div>
-                      <div className="text-xs text-gray-500">{player.streak} day streak</div>
+                      <div className="text-xs text-gray-500">
+                        {player.gamesPlayed} {player.gamesPlayed === 1 ? 'game' : 'games'} · best streak {player.bestStreak}
+                      </div>
                     </div>
                     <div className="text-right">
                       <div className="text-sm font-bold text-indigo-400">{player.xp.toLocaleString()}</div>
                       <div className="text-xs text-gray-500">XP</div>
                     </div>
                   </motion.div>
-                ))}
-              </div>
-              <div className="mt-4 pt-4 border-t border-white/5 text-center">
-                <span className="text-xs text-gray-500">Resets every Monday at 12:00 AM IST</span>
-              </div>
+                  ))}
+                </div>
+              )}
             </GlassCard>
           </div>
 
@@ -439,15 +726,16 @@ export default function GamesPage() {
             <div className="space-y-4">
               <div className="text-center py-4">
                 <div className="text-4xl mb-2">🎯</div>
-                <div className="text-2xl font-bold text-gold-400">2,450 XP</div>
-                <div className="text-sm text-gray-400">Rank #5</div>
+                <div className="text-2xl font-bold text-gold-400">{playerStats.xp.toLocaleString()} XP</div>
+                <div className="text-sm text-gray-400">
+                  {playerStats.rank ? `Rank #${playerStats.rank}` : 'Unranked'}
+                </div>
               </div>
               <div className="space-y-3">
                 {[
-                  { label: 'Games Played', value: '47' },
-                  { label: 'Win Rate', value: '72%' },
-                  { label: 'Best Streak', value: '14 days' },
-                  { label: 'Badges Earned', value: '4/8' },
+                  { label: 'Games Played', value: playerStats.gamesPlayed.toString() },
+                  { label: 'Accuracy', value: `${playerStats.accuracy}%` },
+                  { label: 'Best Streak', value: playerStats.bestStreak.toString() },
                 ].map((stat) => (
                   <div key={stat.label} className="flex justify-between text-sm">
                     <span className="text-gray-400">{stat.label}</span>
@@ -462,28 +750,11 @@ export default function GamesPage() {
 
       {/* Badges */}
       {activeTab === 'badges' && (
-        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {badges.map((badge, i) => (
-            <motion.div
-              key={badge.name}
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: i * 0.05 }}
-              className={`glass-card text-center ${!badge.earned ? 'opacity-50' : ''}`}
-            >
-              <div className="text-4xl mb-3">{badge.icon}</div>
-              <h4 className="text-sm font-semibold text-white mb-1">{badge.name}</h4>
-              <p className="text-xs text-gray-400 mb-3">{badge.description}</p>
-              <span className={`text-xs px-3 py-1 rounded-full ${
-                badge.earned
-                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                  : 'bg-white/5 text-gray-500 border border-white/10'
-              }`}>
-                {badge.earned ? '✓ Earned' : 'Locked'}
-              </span>
-            </motion.div>
-          ))}
-        </div>
+        <GlassCard hover={false} className="text-center py-12">
+          <div className="text-5xl mb-4">🏅</div>
+          <h3 className="text-lg font-semibold text-white mb-2">No badges earned yet</h3>
+          <p className="text-sm text-gray-400">Badges will appear here when achievement tracking is available.</p>
+        </GlassCard>
       )}
     </div>
   );
